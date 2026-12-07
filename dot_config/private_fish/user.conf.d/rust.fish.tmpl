@@ -1,6 +1,0 @@
-{{ if and .configure.fish .configure.cargo -}}
-set -gx CARGOPATH "$HOME/.cargo"
-set -gx PATH "$CARGOPATH/bin:$PATH"
-
-{{ end -}}
-

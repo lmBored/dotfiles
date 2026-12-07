@@ -1,0 +1,5 @@
+# Keep PATH and FPATH entries unique across all zsh invocations
+typeset -U path PATH fpath FPATH
+
+# Cargo / Rust toolchain (needed in non-interactive shells too)
+[[ -d "$HOME/.cargo/bin" ]] && path=("$HOME/.cargo/bin" $path)

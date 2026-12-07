@@ -1,0 +1,37 @@
+theme = catppuccin-macchiato.conf
+
+font-size = 13
+font-family = JetBrainsMono Nerd Font
+font-thicken = true
+font-thicken-strength = 180
+
+background-blur = true
+background-opacity = 0.9
+unfocused-split-opacity = 0.5
+
+adjust-cell-height = 18%
+
+macos-titlebar-style = "tabs"
+
+mouse-hide-while-typing = true
+
+macos-option-as-alt = left
+
+notify-on-command-finish = unfocused
+notify-on-command-finish-action = no-bell,notify
+
+window-vsync = false
+quick-terminal-screen = macos-menu-bar
+
+keybind = global:ctrl+space=toggle_quick_terminal
+quick-terminal-position = top
+quick-terminal-animation-duration = 0
+quick-terminal-autohide = false
+window-save-state = always
+
+# command = /bin/zsh -l -c 'tmux new -t terminal -s "terminal-$(tmux list-clients | rg terminal- | wc -l)" -A'
+custom-shader = shaders/cursor_warp.glsl
+
+# custom-shader = shaders/tesla_coil.glsl
+# custom-shader = shaders/glow.glsl # Use with tesla coil shader
+

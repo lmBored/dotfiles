@@ -1,0 +1,460 @@
+# Profiling hook: run `ZSH_DEBUGRC=1 zsh -i -c exit` to inspect startup hotspots
+if [[ -n "$ZSH_DEBUGRC" ]]; then
+  zmodload zsh/zprof
+fi
+
+# Enable Powerlevel10k instant prompt. Should stay close to the top of ~/.zshrc.
+# Initialization code that may require console input (password prompts, [y/n]
+# confirmations, etc.) must go above this block; everything else may go below.
+if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]; then
+  source "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh"
+fi
+
+# ==============================================================================
+# Environment & PATH
+# ==============================================================================
+typeset -U path PATH fpath FPATH
+
+export LC_ALL="en_US.UTF-8"
+
+# Ensure Homebrew & user paths exist even in non-login shells (e.g. VS Code)
+if [[ -z "$HOMEBREW_PREFIX" && -x /opt/homebrew/bin/brew ]]; then
+  eval "$(/opt/homebrew/bin/brew shellenv)"
+fi
+
+() {
+  local dir
+  for dir in \
+    "$HOME/.local/bin" \
+    "$HOME/acc-1.60-mac" \
+    "$HOME/apache-maven-3.9.6/bin" \
+    "$HOME/.ghcup/bin" \
+    "$HOME/.cabal/bin" \
+    "$HOME/.cargo/bin"
+  do
+    [[ -d "$dir" ]] && path=("$dir" $path)
+  done
+  for dir in \
+    "/usr/local/mysql/bin" \
+    "$HOME/Library/Application Support/JetBrains/Toolbox/scripts"
+  do
+    [[ -d "$dir" ]] && path+=("$dir")
+  done
+}
+
+# ==============================================================================
+# Cache Helpers (avoid spawning slow subprocesses on every shell startup)
+# ==============================================================================
+_ZSH_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/zsh"
+_ZSH_INIT_CACHE="${_ZSH_CACHE_DIR}/init"
+_ZSH_COMP_CACHE="${_ZSH_CACHE_DIR}/completions"
+[[ -d "$_ZSH_INIT_CACHE" && -d "$_ZSH_COMP_CACHE" ]] || mkdir -p "$_ZSH_INIT_CACHE" "$_ZSH_COMP_CACHE"
+
+# Cache stdout of a shell-init command; regenerates automatically when the binary updates
+_zsh_cache_source() {
+  local name="$1" bin="$2"; shift 2
+  local bin_path="${commands[$bin]}"
+  [[ -n "$bin_path" ]] || return 0
+  local cache="$_ZSH_INIT_CACHE/${name}.zsh"
+  if [[ ! -s "$cache" || "$bin_path" -nt "$cache" ]]; then
+    "$@" >| "$cache" 2>/dev/null
+    zcompile "$cache" 2>/dev/null
+  fi
+  source "$cache"
+}
+
+# Cache a #compdef completion script into fpath (autoloaded lazily by compinit)
+_zsh_cache_comp() {
+  local comp_name="$1" bin="$2"; shift 2
+  local bin_path="${commands[$bin]}"
+  [[ -n "$bin_path" ]] || return 0
+  local cache="$_ZSH_COMP_CACHE/${comp_name}"
+  if [[ ! -s "$cache" || "$bin_path" -nt "$cache" ]]; then
+    "$@" >| "$cache" 2>/dev/null
+  fi
+}
+
+# Clear all cached zsh init/completion scripts and zcompdump
+zsh_cache_clear() {
+  rm -rf "$_ZSH_CACHE_DIR"
+  echo "Cleared $_ZSH_CACHE_DIR — restart your shell to regenerate."
+}
+
+# Generate cached completions before compinit runs
+_zsh_cache_comp _uv    uv    uv generate-shell-completion zsh
+_zsh_cache_comp _uvx   uvx   uvx --generate-shell-completion zsh
+_zsh_cache_comp _ngrok ngrok ngrok completion
+
+# ==============================================================================
+# Completions fpath & Oh My Zsh
+# ==============================================================================
+# Register all custom completion directories BEFORE oh-my-zsh runs compinit
+for _comp_dir in \
+  "$_ZSH_COMP_CACHE" \
+  "$HOME/.oh-my-zsh/custom/completions" \
+  "$HOME/.docker/completions" \
+  "$HOME/.zsh/completions"
+do
+  [[ -d "$_comp_dir" ]] && fpath=("$_comp_dir" $fpath)
+done
+unset _comp_dir
+
+export ZSH="$HOME/.oh-my-zsh"
+ZSH_THEME="powerlevel10k/powerlevel10k"
+DISABLE_MAGIC_FUNCTIONS="true"
+ZSH_DISABLE_COMPFIX="true"
+ZSH_COMPDUMP="${_ZSH_CACHE_DIR}/zcompdump-${ZSH_VERSION}"
+
+# Note: fzf-tab-source is cached below instead of parsed from disk on every startup
+plugins=(git fzf-tab zsh-autosuggestions fast-syntax-highlighting)
+
+source "$ZSH/oh-my-zsh.sh"
+
+# Cached fzf-tab-source zstyles (avoids reading ~60 source files every startup)
+() {
+  local plugin_dir="$ZSH/custom/plugins/fzf-tab-source"
+  [[ -d "$plugin_dir/sources" ]] || return 0
+  local cache="$_ZSH_INIT_CACHE/fzf-tab-source.zsh"
+  if [[ ! -s "$cache" || "$plugin_dir/sources" -nt "$cache" ]]; then
+    {
+      echo "zstyle ':completion:*:descriptions' format %d"
+      local src line ctx flags
+      local -a arr
+      for src in "$plugin_dir"/sources/*.zsh(N); do
+        ctx=""
+        while IFS= read -r line; do
+          arr=(${(@s. .)line##\# })
+          if [[ ${arr[1]} == ':fzf-tab:'* ]]; then
+            ctx=${arr[1]}
+            flags=${arr[2]:---preview-window=+0}
+            break
+          fi
+        done < "$src"
+        if [[ -n "$ctx" ]]; then
+          printf 'zstyle %q fzf-preview %q\n' "$ctx" "src=\"$src\" . \"$plugin_dir\"/functions/main.zsh"
+          printf 'zstyle %q fzf-flags %q\n' "$ctx" "$flags"
+        fi
+      done
+    } >| "$cache"
+    zcompile "$cache" 2>/dev/null
+  fi
+  source "$cache"
+}
+
+# ==============================================================================
+# Prompt, Colors & Terminal Tweaks
+# ==============================================================================
+[[ -r "$HOME/.vim/bundle/gruvbox/gruvbox_256palette.sh" ]] && source "$HOME/.vim/bundle/gruvbox/gruvbox_256palette.sh"
+[[ -x /usr/local/bin/lesspipe.sh ]] && export LESSOPEN="|/usr/local/bin/lesspipe.sh %s"
+[[ -f "$HOME/.p10k.zsh" ]] && source "$HOME/.p10k.zsh"
+
+# Color Scheme variables (used by sketchybar / scripts)
+export BLACK=0xff181819
+export WHITE=0xffe2e2e3
+export RED=0xfffc5d7c
+export GREEN=0xff9ed072
+export BLUE=0xff76cce0
+export YELLOW=0xffe7c664
+export ORANGE=0xfff39660
+export MAGENTA=0xffb39df3
+export GREY=0xff7f8490
+export TRANSPARENT=0x00000000
+export BG0=0xff2c2e34
+export BG1=0xff363944
+export BG2=0xff414550
+
+# ==============================================================================
+# Shell Options & History
+# ==============================================================================
+HISTFILE="$HOME/.zsh_history"
+HISTSIZE=1000000
+SAVEHIST=1000000
+
+setopt APPEND_HISTORY
+setopt BANG_HIST                 # Treat '!' specially during expansion
+setopt EXTENDED_HISTORY          # Record timestamps in history
+setopt SHARE_HISTORY             # Share history across all sessions immediately
+setopt HIST_EXPIRE_DUPS_FIRST    # Expire duplicates first when trimming history
+setopt HIST_IGNORE_DUPS          # Don't record consecutive duplicate entries
+setopt HIST_IGNORE_ALL_DUPS      # Delete older duplicate entry if new entry duplicates it
+setopt HIST_SAVE_NO_DUPS         # Don't write duplicate entries in history file
+setopt HIST_REDUCE_BLANKS        # Remove superfluous blanks before recording
+setopt HIST_VERIFY               # Don't execute immediately upon history expansion
+setopt HIST_BEEP                 # Beep when accessing nonexistent history
+setopt globdots                  # Include hidden files in completion
+unsetopt equals                  # Allow `echo ===` without equals expansion
+
+# ==============================================================================
+# Completion & fzf-tab Styling
+# ==============================================================================
+zstyle ':fzf-tab:*' fzf-min-height 20
+zstyle ':fzf-tab:complete:*:options' fzf-preview '/usr/bin/echo Description:; /usr/bin/echo option: $desc | sed -e "s/\s\{2,\}/\n/g"'
+zstyle ':fzf-tab:complete:*:argument-1' fzf-preview '/usr/bin/echo Description:; /usr/bin/echo option: $desc | sed -e "s/\s\{2,\}/\n/g"'
+zstyle ':fzf-tab:*' continuous-trigger ';'
+zstyle ':completion:*' special-dirs false
+zstyle ':completion:*:descriptions' format '[%d]'
+
+# ==============================================================================
+# Tool Integrations (Cached & Lazy-Loaded)
+# ==============================================================================
+# fzf
+_zsh_cache_source fzf fzf fzf --zsh
+
+export FZF_DEFAULT_COMMAND='fd --type f --strip-cwd-prefix --hidden --follow'
+export FZF_CTRL_T_COMMAND="$FZF_DEFAULT_COMMAND"
+export FZF_DEFAULT_OPTS=' --ansi --no-height --no-reverse --color=fg:#f8f8f2,bg:#282a36,hl:#bd93f9 --color=fg+:#f8f8f2,bg+:#44475a,hl+:#bd93f9 --color=info:#ffb86c,prompt:#c6a0f6,pointer:#ff79c6 --color=marker:#ff79c6,spinner:#ffb86c,header:#6272a4'
+export FZF_TMUX_OPTS='-p63%,75%'
+export FZF_CTRL_T_OPTS="
+  --wrap
+  --select-1 --exit-0
+  --walker-skip .git,node_modules,target
+  --preview 'bat -n --color=always {}'
+  --bind 'ctrl-/:change-preview-window(down|hidden|)'"
+export FZF_CTRL_R_OPTS="
+  --preview 'echo {}' --preview-window down:3:hidden:wrap --bind '?:toggle-preview'
+  --bind 'ctrl-y:execute-silent(echo -n {2..} | pbcopy)+abort'
+  --color header:italic
+  --header 'Press CTRL-Y to copy command into clipboard'"
+export FZF_ALT_C_OPTS="
+  --walker-skip .git,node_modules,target
+  --preview 'tree -C {}'"
+
+# zoxide
+export _ZO_ECHO='1'
+_zsh_cache_source zoxide zoxide zoxide init zsh
+
+# navi
+_zsh_cache_source navi navi navi widget zsh
+
+# atuin (bind ctrl-r, keep up-arrow as default)
+_zsh_cache_source atuin atuin atuin init zsh --disable-up-arrow
+
+# direnv
+_zsh_cache_source direnv direnv direnv hook zsh
+
+# opam
+[[ ! -r "$HOME/.opam/opam-init/init.zsh" ]] || source "$HOME/.opam/opam-init/init.zsh" >/dev/null 2>&1
+
+# nvm (lazy-loaded on first `nvm` call; Homebrew node remains immediately available)
+export NVM_DIR="$HOME/.nvm"
+if [[ -s "$NVM_DIR/nvm.sh" ]]; then
+  nvm() {
+    unfunction nvm
+    source "$NVM_DIR/nvm.sh"
+    [[ -s "$NVM_DIR/bash_completion" ]] && source "$NVM_DIR/bash_completion"
+    nvm "$@"
+  }
+fi
+
+# thefuck (lazy-loaded on first `fuck` call)
+if (( $+commands[thefuck] )); then
+  fuck() {
+    unfunction fuck
+    eval "$(thefuck --alias)"
+    fuck "$@"
+  }
+fi
+
+# ==============================================================================
+# Aliases
+# ==============================================================================
+# Navigation & Files
+alias home="cd ~"
+alias ..="cd .."
+alias x="exit"
+alias pls="sudo "
+alias ll="ls -l"
+alias la="ls -A"
+alias l="eza -a -l --git --hyperlink --header -g -F -s type -S"
+alias vtree="tree -C | less -R"
+alias o="open"
+alias of="open ."
+
+# Clipboard
+alias c="pbcopy"
+alias v="pbpaste"
+
+# Editors & Tools
+alias bvim='vim $(fzf --preview="bat --color=always {}")'
+alias lg="lazygit"
+alias cm="chezmoi"
+alias jnbhtml="jupyter nbconvert --ExecutePreprocessor.timeout=600 --to html"
+alias ssh="TERM=xterm-256color ssh"
+alias mysql.server="sudo /usr/local/mysql/support-files/mysql.server"
+alias rickroll='curl -s -L https://raw.githubusercontent.com/keroserene/rickrollrc/master/roll.sh | bash'
+
+# Git
+alias add="git add"
+alias commit="git commit"
+alias pull="git pull"
+alias push="git push"
+alias vdiff="git difftool HEAD"
+alias gitgc='git remote prune origin && git reflog expire --all --expire=now --expire-unreachable=now && git repack -a -d -f --depth=250 --window=250 && git prune --expire=now && git maintenance run --task=gc'
+
+# ==============================================================================
+# Functions & Widgets
+# ==============================================================================
+# ripgrep -> fzf -> vim [QUERY]
+rfv() (
+  local RELOAD='reload:rg --column --color=always --smart-case {q} || :'
+  local OPENER='if [[ $FZF_SELECT_COUNT -eq 0 ]]; then
+            vim {1} +{2}
+          else
+            vim +cw -q {+f}
+          fi'
+  fzf --disabled --ansi --multi \
+      --bind "start:$RELOAD" --bind "change:$RELOAD" \
+      --bind "enter:become:$OPENER" \
+      --bind "ctrl-o:execute:$OPENER" \
+      --bind 'alt-a:select-all,alt-d:deselect-all,ctrl-/:toggle-preview' \
+      --delimiter : \
+      --preview 'bat --style=full --color=always --highlight-line {2} {1}' \
+      --preview-window '~4,+{2}+4/3,<80(up)' \
+      --query "$*"
+)
+
+# Sorted top-level directory sizes
+fastdu() {
+  find . -mindepth 1 -maxdepth 1 -print0 |
+    xargs -0 du -sch |
+    awk '
+      $NF == "total" { total = $0; next }
+      { print | "sort -h" }
+      END { close("sort -h"); print total }
+    '
+}
+
+# Git helpers with fzf
+gdiff() {
+  local preview="git diff $* --color=always -- {-1}"
+  git diff "$@" --name-only | fzf -m --ansi --preview "$preview"
+}
+
+is_in_git_repo() {
+  git rev-parse HEAD >/dev/null 2>&1
+}
+
+gbranchh() {
+  is_in_git_repo || return
+  local tags branches target
+  tags=$(git tag | awk '{print "\x1b[31;1mtag\x1b[m\t" $1}') || return
+  branches=$(
+    git branch --all | grep -v HEAD |
+      sed "s/.* //" | sed "s#remotes/[^/]*/##" |
+      sort -u | awk '{print "\x1b[34;1mbranch\x1b[m\t" $1}'
+  ) || return
+  target=$(
+    (echo "$tags"; echo "$branches") |
+      fzf --no-hscroll --no-multi --delimiter="\t" -n 2 \
+          --ansi --preview="git log -200 --pretty=format:%s {2}.."
+  ) || return
+  echo "$target" | awk -F "\t" '{print $2}'
+}
+
+gcheckoutt() {
+  is_in_git_repo || return
+  local branch
+  branch=$(gbranchh) && [[ -n "$branch" ]] && git checkout "$branch"
+}
+
+glogg() {
+  is_in_git_repo || return
+  local _gitLogLineToHash="echo {} | grep -o '[a-f0-9]\{7\}' | head -1"
+  local _viewGitLogLine="$_gitLogLineToHash | xargs -I % sh -c 'git show --color=always %'"
+  git log --graph --color=always \
+    --format="%C(auto)%h%d [%an] %s %C(black)%C(bold)%cr" "$@" |
+  fzf --ansi --no-sort --reverse --tiebreak=index --bind=ctrl-s:toggle-sort \
+    --preview="$_viewGitLogLine" \
+    --bind "ctrl-m:execute:
+      (grep -o '[a-f0-9]\{7\}' | head -1 |
+      xargs -I % sh -c 'git show --color=always % | less -R') << 'FZF-EOF'
+      {}
+FZF-EOF"
+}
+
+gitac() {
+  local commit_msg
+  read -r "commit_msg?Enter commit message: "
+  git add . && git commit -m "$commit_msg"
+}
+
+gitacp() {
+  local commit_msg
+  read -r "commit_msg?Enter commit message: "
+  git add . && git commit -m "$commit_msg" && git push
+}
+
+gcdate() {
+  GIT_COMMITTER_DATE="$1" git commit --date="$1" -m "$2"
+}
+
+# Yazi wrapper that changes cwd on exit
+y() {
+  local tmp="$(mktemp -t "yazi-cwd.XXXXXX")" cwd
+  command yazi "$@" --cwd-file="$tmp"
+  IFS= read -r -d '' cwd < "$tmp"
+  [[ -n "$cwd" && "$cwd" != "$PWD" ]] && builtin cd -- "$cwd"
+  rm -f -- "$tmp"
+}
+
+# Zoxide + fzf directory picker widget (Ctrl-K)
+zoxide_fzf() {
+  local orig_buffer=$LBUFFER
+  local selection
+  selection=$(
+    zoxide query --list | fzf \
+      --wrap \
+      --height 45% \
+      --reverse \
+      --border \
+      --preview 'eza -a -l --git --hyperlink --header -g -F -s type --color=always {}' \
+      --preview-window='right:50%:wrap'
+  ) || {
+    LBUFFER=$orig_buffer
+    zle redisplay
+    return 0
+  }
+  if [[ -n "$selection" ]]; then
+    LBUFFER+="$selection"
+    zle redisplay
+  fi
+}
+zle -N zoxide_fzf
+bindkey '^k' zoxide_fzf
+
+# Update yabai sudoers hash after upgrade
+suyabai() {
+  local sha256
+  sha256=$(shasum -a 256 /opt/homebrew/bin/yabai | awk '{print $1}')
+  if [[ -f "/private/etc/sudoers.d/yabai" ]]; then
+    sudo sed -i '' -e "s/sha256:[[:alnum:]]*/sha256:${sha256}/" /private/etc/sudoers.d/yabai
+  else
+    echo "sudoers file does not exist yet"
+  fi
+}
+
+# tmux popup auto-cd hook
+_popup_auto_cd() {
+  [[ -n "$TMUX" ]] || return
+  local cmd_out
+  cmd_out=$(tmux show-environment POPUP_PATH 2>/dev/null)
+  [[ -n "$cmd_out" ]] || return
+
+  local target_path="${cmd_out#POPUP_PATH=}"
+  if [[ -d "$target_path" && "$target_path" != "$PWD" ]]; then
+    builtin cd "$target_path"
+    [[ -o zle ]] && zle reset-prompt
+  fi
+  tmux set-environment -u POPUP_PATH
+}
+
+TRAPUSR1() {
+  _popup_auto_cd
+}
+
+# ==============================================================================
+# Profiling End
+# ==============================================================================
+if [[ -n "$ZSH_DEBUGRC" ]]; then
+  zprof
+fi

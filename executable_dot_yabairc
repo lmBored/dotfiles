@@ -1,0 +1,116 @@
+# for this to work you must configure sudo such that 
+# it will be able to run the command without password 
+yabai -m signal --add event=dock_did_restart action="sudo yabai --load-sa" 
+sudo yabai --load-sa 
+
+# .. more yabai startup stuff
+
+# Can refer to this repo for further changes: https://github.com/anujc4/dotfiles/tree/master
+# And this blog: https://anuj-chandra.medium.com/using-i3-like-tiling-window-managers-in-macos-with-yabai-ebf0e002b992
+# But I'm satisfied for now
+
+
+yabai -m config debug_output on
+
+yabai -m rule --add app="^System Settings$" manage=off
+yabai -m rule --add app="^System Information$" manage=off
+yabai -m rule --add app="^System Preferences$" manage=off
+yabai -m rule --add title='Preferences$' manage=off
+yabai -m rule --add title='^Archive Utility$' manage=off
+yabai -m rule --add title='Settings$' manage=off
+yabai -m rule --add app="^Calculator$" manage=off
+yabai -m rule --add app="^QuickTime Player$" manage=off
+yabai -m rule --add app="^Photo Booth$" manage=off
+yabai -m rule --add app="^Safe Exam Browser$" manage=off
+
+# make JetBrains products popup windows float
+apps='^(JetBrains Toolbox|IntelliJ IDEA|WebStorm|GoLand|Clion|PyCharm|STM32CubeIDE)$'
+yabai -m rule --add app="${apps}" manage=off
+yabai -m rule --add app="${apps}" title="( – )" manage=on
+# If `Open last project when launch` is checked, add this rule. And make sure `always show project path` is also checked.
+yabai -m rule --add app="${apps}" title=".*\[.*\].*" manage=on
+yabai -m rule --add app="${apps}" title="^$" manage=on
+
+# Ghostty Quick Terminal
+yabai -m rule --add app="^Ghostty$" subrole="^AXFloatingWindow$" manage=off
+
+# ViZDoom window management (whether recognized as vizdoom, ZDoom or under Ghostty title)
+yabai -m rule --add app="^(vizdoom|VIZDOOM|VizDoom|ViZDoom|zdoom|ZDOOM|ZDoom|gzdoom|GZDOOM)$" manage=on
+yabai -m rule --add title="^(VIZDOOM|vizdoom|ViZDoom|VizDoom)" manage=on
+yabai -m rule --add app="^Ghostty$" title="^(VIZDOOM|vizdoom|ViZDoom|VizDoom)" manage=on
+
+
+
+
+# Resize window when leaving is-native-fullscreen And Toggle fullscreen zoom if new window is created (Only needed in bsp)
+# Not needed now with stack mode
+# /Users/master/toggle_fullscreen.sh &
+
+# Make center window float, yabai issue #1317
+yabai -m signal --add event=window_created \
+                      action="yabai -m query --windows --window \$YABAI_WINDOW_ID | jq -er '.\"can-resize\" or .\"is-floating\"' || yabai -m window \$YABAI_WINDOW_ID --toggle float && yabai -m window \$YABAI_WINDOW_ID --grid 5:5:1:1:3:3" \
+                      app!="${apps}|^(iTerm2)|^(Ghostty)|^(Code - Insiders)|^(Firefox)|^(vizdoom|VIZDOOM|VizDoom|ViZDoom|zdoom|ZDOOM|ZDoom|gzdoom|GZDOOM)$"
+
+
+# action="yabai -m query --windows --window \$YABAI_WINDOW_ID | jq -er '.\"can-resize\" or .\"is-floating\"' || yabai -m window \$YABAI_WINDOW_ID --toggle float && yabai -m window \$YABAI_WINDOW_ID --layer above && yabai -m window \$YABAI_WINDOW_ID --grid 5:5:1:1:1:1" \
+
+# This script will make every new window open in full screen
+# Note: This has been included in toggle_fullscreen.sh
+# yabai -m signal --add event=window_created action="yabai -m window \$YABAI_WINDOW_ID --toggle zoom-fullscreen" app!="^System Settings$|${apps}|^(iTerm2)$"
+
+# workaround for yabai bug with ghostty https://ghostty.org/docs/help/macos-tiling-wms
+# yabai -m signal --add app='^Ghostty$' event=window_created action='yabai -m space --layout bsp'
+# yabai -m signal --add app='^Ghostty$' event=window_destroyed action='yabai -m space --layout bsp'
+
+# default layout (can be bsp, stack or float)
+yabai -m config layout stack
+yabai -m config --space 4 layout bsp
+
+# new window spawns to the right if vertical split, or bottom if horizontal split
+yabai -m config window_placement second_child
+
+# padding set to 9px
+yabai -m config top_padding 9
+yabai -m config bottom_padding 9
+yabai -m config left_padding 9
+yabai -m config right_padding 9
+yabai -m config window_gap 9
+
+# -- mouse settings --
+
+# center mouse on window with focus
+# yabai -m config mouse_follows_focus on
+
+# modifier for clicking and dragging with mouse
+# yabai -m config mouse_modifier alt
+# set modifier + left-click drag to move window
+# yabai -m config mouse_action1 move
+# set modifier + right-click drag to resize window
+# yabai -m config mouse_action2 resize
+
+# when window is dropped in center of another window, swap them (on edges it will split it)
+yabai -m mouse_drop_action swap
+
+# global settings
+yabai -m config mouse_follows_focus          off
+yabai -m config focus_follows_mouse          off
+yabai -m config window_placement             second_child
+yabai -m config window_topmost               off
+yabai -m config window_opacity               off
+yabai -m config window_opacity_duration      0.0
+yabai -m config window_shadow                off
+yabai -m config window_border                off
+yabai -m config window_border_width          9
+yabai -m config active_window_border_color   0xff775759
+yabai -m config normal_window_border_color   0xff505050
+yabai -m config insert_window_border_color   0xffd75f5f
+yabai -m config active_window_opacity        1.0
+yabai -m config normal_window_opacity        0.90
+yabai -m config split_ratio                  0.50
+yabai -m config auto_balance                 off
+
+yabai -m rule --apply
+
+echo "yabai configuration loaded.."
+
+# borders &

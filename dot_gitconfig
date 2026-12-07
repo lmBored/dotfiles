@@ -1,0 +1,189 @@
+[user]
+    name = lmbored
+    email = baokhoi136@gmail.com
+
+[init]
+    defaultBranch = main
+    templateDir = /Users/master/.git-template-precommit
+
+[advice]
+    statusHints = true
+
+[rebase]
+    autoSquash = true
+
+[core]
+    autocrlf = input
+    editor = vim
+    pager = delta
+
+[interactive]
+    diffFilter = delta --color-only
+
+[delta]
+    navigate = true
+    light = false
+    line-numbers = true
+    side-by-side = true
+
+[merge]
+    conflictstyle = diff3
+
+[diff]
+    colorMoved = default
+
+[alias]
+    st = status
+    ci = commit
+    co = checkout
+    br = branch
+    edit = commit --amend
+    amend = commit --all --amend --no-edit
+    unstage = reset HEAD --
+    m = !git checkout $(git rev-parse --abbrev-ref origin/HEAD | sed 's/^origin\\///')
+    prm = !git pull -r origin $(git rev-parse --abbrev-ref origin/HEAD | sed 's/^origin\\///')
+    new = !git checkout $(git rev-parse --abbrev-ref origin/HEAD | sed 's/^origin\\///') && git pull && git checkout -b
+    wip = !git add . && git commit -m 'wip' -n --no-gpg-sign
+    unwip = !git reset --soft HEAD^ && git reset HEAD .
+
+    # https://github.com/vraravam/dotfiles/blob/master/files/--HOME--/.gitconfig#L154
+    # TODO: Need to check if aliases starting with '!' work with 'git -C' context if pwd is different from context-dir
+
+    # find dangling commits
+    dangling = fsck --no-reflog
+
+    # edit global git configuration
+    ec = config --global -e
+
+    # find files/folders with the specified parameter as part of the name
+    f = !git ls-files | grep -i
+
+    # accepts a full (ie not-relative) path, and prints the relative path of that entry from the repo's root folder
+    relative-path = "!sh -c 'echo ${0/$(git root)/} | tail -c+2'"
+
+    # if a local commit exists, then amend it, else create a new commit with the specified message. Aborts if diverged (with non-zero error code) or nothing to commit
+    sci = "!sh -c '\
+        if $(git st | grep -q \"have diverged\"); then \
+        echo \"Diverged branches: aborting\"; \
+        exit 1; \
+        elif ! $(git st | grep -q \"to unstage\"); then \
+        echo \"Nothing to commit: aborting\"; \
+        else \
+        if $(git st | grep -q \"is ahead of\"); then \
+        echo \"Amending existing commit\"; \
+        git amq; \
+        else \
+        echo \"Creating new commit\"; \
+        echo $0; \
+        git ci \"$0\"; \
+        fi \
+        fi'"
+
+    what = show -s --pretty='tformat:%h (%s, %ad)' --date=short
+
+    # show all committers' info summary (count and name)
+    committers = shortlog -s --
+
+    # print the current user's name and email
+    who = !git config --get user.name && git config --get user.email
+
+    # show username/email of the specified author
+    whois = log -i -1 --pretty=format:'%an <%ae>' --author
+
+    # show all commits in the past week done by the specified author
+    standup = log --since 1.week.ago --author
+
+    # show git log in colorful graph mode
+    lg = log --color --graph --pretty=format:'%C(yellow)%h%Creset -%C(bold blue)%d%Creset %s %C(green) %an, %cr%Creset' --abbrev-commit
+    lga = log --color --graph --all --pretty=format:'%C(yellow)%h%Creset -%C(bold blue)%d%Creset %s %C(green) %an, %cr%Creset' --abbrev-commit
+    ll = log --decorate --graph --oneline --abbrev-commit
+    mn = merge --no-commit
+    cn = cherry-pick --no-commit
+    cr = cherry-pick
+
+    # commit with the following message
+    ci = commit -m
+
+    co = checkout
+    cl = clone
+    st = status
+    stsub = !git status && git submodule summary
+    sts = status -sb
+    b = branch
+    d = diff
+    dc = diff --staged
+    # show diffs with colored words (red word is deleted, green word is added)
+    dcolor = diff --color-words
+    # dw = diff --word-diff=color           # Note: Commented out since we use diff-so-fancy; but keeping for reference
+    # dcw = diff --word-diff=color --staged # Note: Commented out since we use diff-so-fancy; but keeping for reference
+
+    # undo the last commit
+    undo = reset --soft HEAD^
+
+    wipe = !git add -A && git commit -qm 'WIPE SAVEPOINT if needed later, can be resurrected using reflog' && git reset HEAD~1 --hard
+
+    # amend last commit and update the commit date to now
+    amend = commit --amend --date="now"
+
+    # amend last commit keeping the same commit comment, but updating the commit date to now
+    amq = amend --no-edit --quiet
+
+    # unstage all staged changes without losing the changed content
+    unstage = restore --staged
+
+    # list all large files
+    large = !git ls-tree -r -t -l --full-name HEAD | sort -n -k 4 | tail -n 10
+
+    # untrack a file
+    untrack = rm -rf --cached --
+    grep = grep -Ii
+
+    # As a shortcut for a 'normal' diff to save as a patch for emailing or later application (without diff-so-fancy)
+    patch = !git --no-pager diff --no-color
+
+    # show tracking upstream string in the format `<remote>/<branch>`
+    track = rev-parse --abbrev-ref --symbolic-full-name @{u}
+
+    # fetch all branches (fetch tags only from the upstream remote) - (without merging into the local copy of remote)
+    fo = !git fetch --all --tags && git dlb
+
+    # print the current remote repo name (assumes remote's name is 'origin')
+    repo = !basename `git remote get-url origin`
+
+    # print the current branch name
+    br = branch --show-current
+
+    # rebase from corresponding upstream branch if a remote named 'upstream' is present, silently quit if a remote is not present
+    upreb = !git branch -u origin/`git br` && git fo && ( git remote | grep upstream 2>&1 &> /dev/null ) && git rebase upstream/`git br` --no-verify && git fetch upstream --tags && git push --progress --no-verify && git push --progress --tags --no-verify && git siu && git dlb
+
+    # prune local copy-of-remote to remove deleted branches
+    rpo = remote prune origin
+
+    # show incoming change commits without per-file content changes
+    in = log --reverse ..@{u} --stat --no-merges
+
+    # show incoming change commits with per-file content changes
+    inp = log -p --reverse ..@{u} --no-merges
+
+    # show incoming changes as a single diff (without breakup of commits)
+    inc = !git diff ..@{u}
+
+    # if you prefer to do "git pull" instead of "git fetch", this can be an equivalent of the "in" alias
+    new = !sh -c 'git log $1@{1}..$1@{0} "$@"'
+
+    # show outgoing change commits
+    out = log --reverse @{u}..
+
+    # show outgoing change commits with content changes
+    outp = log -p --reverse @{u}..
+
+    # show more info while grepping commits
+    g = grep --break --heading --line-number
+	size = du -sh .npm -sh .git
+
+[include]
+    path = ~/.gitconfig-extension
+[credential]
+	helper = osxkeychain
+[pull]
+	rebase = true

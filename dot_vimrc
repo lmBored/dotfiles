@@ -1,0 +1,163 @@
+" =============================================================================
+" 1. PLUGINS (Must be first)
+" =============================================================================
+call plug#begin()
+
+" Theme
+Plug 'catppuccin/vim', { 'as': 'catppuccin' }
+
+" Status Bar
+Plug 'vim-airline/vim-airline'
+Plug 'vim-airline/vim-airline-themes'
+
+" Fuzzy Finder
+Plug 'junegunn/fzf', { 'do': { -> fzf#install() } }
+Plug 'junegunn/fzf.vim'
+
+" Commenting (Better than packadd)
+Plug 'tpope/vim-commentary' 
+
+call plug#end()
+
+" =============================================================================
+" 2. VISUALS & THEME
+" =============================================================================
+set termguicolors " Enable True Color
+set background=dark
+
+" Catppuccin Configuration
+let g:catppuccin_italic=1
+let g:catppuccin_termcolors=16
+let g:catppuccin_contrast_dark = 'hard'
+
+" Attempt to load colorscheme, fallback if plugin not installed
+try
+    colorscheme catppuccin_macchiato
+catch
+    colorscheme default
+endtry
+
+" Airline Configuration
+let g:airline_powerline_fonts = 1
+let g:airline_theme = 'catppuccin_macchiato'
+let g:airline#extensions#disable_rtp_load=1
+
+" Visual Settings
+syntax on
+set ruler
+set number            " Show line numbers (change to nonumber if you prefer)
+set norelativenumber
+set signcolumn=yes    " Prevent text shifting when gitgutter/linting signs appear
+set cursorline        " Highlight current line
+set showcmd           " Show command in bottom right
+set noshowmode        " Airline handles this, so we hide the default
+set display+=lastline
+
+" Font (Only matters for GUI Vim/Neovide, not terminal)
+set guifont=Iosevka\ 20
+
+" Transparent Background (Uncomment if needed)
+" hi Normal guibg=NONE ctermbg=NONE
+
+" =============================================================================
+" 3. BASIC SETTINGS
+" =============================================================================
+set backspace=indent,eol,start
+set history=100
+set encoding=utf-8
+set fileencoding=utf-8
+set clipboard=unnamed,unnamedplus " System clipboard integration
+
+" Indentation
+filetype plugin indent on
+set shiftwidth=4
+set expandtab
+set softtabstop=4
+set tabstop=4
+set autoindent
+set smartindent
+set cindent
+set smarttab
+
+" Search & Behavior
+set ignorecase
+set smartcase
+set incsearch
+set hidden          " Allow buffer switching without saving
+set splitright      " Splits open to the right
+set splitbelow      " Splits open to the bottom
+set autochdir       " Change working dir to current file
+set mouse=a         " Enable mouse
+set lazyredraw      " Performance boost
+set updatetime=300  " Faster completion/updates
+set timeoutlen=500 
+set ttimeout        " Enable separate timeout for terminal key codes
+set ttimeoutlen=10  " Set the delay to 10 milliseconds to remove latency when exiting modes with ESC key
+
+" =============================================================================
+" 4. KEY MAPPINGS
+" =============================================================================
+let mapleader = " " " Set space as leader (optional, but recommended)
+
+" Window Navigation
+nnoremap <C-J> <C-W><C-J>
+nnoremap <C-K> <C-W><C-K>
+nnoremap <C-L> <C-W><C-L>
+nnoremap <C-H> <C-W><C-H>
+
+" " NERDTree (Legacy - Consider switching to nvim-tree or just using FZF)
+" nnoremap <C-t> :NERDTreeToggle<CR>
+" nnoremap <C-f> :NERDTreeFind<CR>
+
+" Quick pairs (Basic)
+inoremap { {}<Left>
+inoremap {<CR> {<CR>}<Esc>O
+inoremap {{ {
+inoremap {} {}
+
+" =============================================================================
+" 5. C++ / COMPETITIVE PROGRAMMING
+" =============================================================================
+" Auto-load template for new C++ files
+"autocmd BufNewFile *.cpp execute '0r ~/.vim/template/'.input('Template name: ').'.cpp'
+function! SelectCppTemplate()
+    " 1. Get list of files
+    let l:dir = expand('~/.vim/template/')
+    let l:files = split(glob(l:dir . '*.cpp'), '\n')
+    " 2. If no templates, stop silently
+    if len(l:files) == 0
+        return
+    endif
+    " 3. Build the menu list for Vim
+    let l:menu_items = ['Choose a template:']
+    let l:index = 1
+    for l:file in l:files
+        " Add '1. filename.cpp' to the menu
+        call add(l:menu_items, l:index . '. ' . fnamemodify(l:file, ':t'))
+        let l:index += 1
+    endfor
+    " 4. Show the menu and get the user's number choice
+    let l:choice = inputlist(l:menu_items)
+    " 5. If a valid number was picked, read the file
+    if l:choice > 0 && l:choice <= len(l:files)
+        execute '0read ' . l:files[l:choice - 1]
+    endif
+endfunction
+
+autocmd BufNewFile *.cpp call SelectCppTemplate()
+autocmd BufNewFile .clang-format execute "0r ~/.vim/template/.clang-format"
+
+" Compile and Run (Mac/Linux optimized)
+" <C-p>: Compile with flags and run
+autocmd filetype cpp nnoremap <C-p> :w <bar> <C-U>!g++ -std=c++17 -O2 -Wall -Wextra -Wshadow % -o %:r && time ./%:r<CR>
+" <C-m>: Run only
+autocmd filetype cpp nnoremap <C-m> :w <bar> <C-U>!time ./%:r<CR>
+map <C-s> :w <CR>
+
+" =============================================================================
+" 6. FZF CONFIGURATION
+" =============================================================================
+set rtp+=/opt/homebrew/opt/fzf
+
+nnoremap <C-_> :Files<CR>
+let $FZF_DEFAULT_OPTS="--preview-window 'right:57%' --preview 'bat --style=numbers --line-range :300 {}' --bind ctrl-y:preview-up,ctrl-e:preview-down,ctrl-b:preview-page-up,ctrl-f:preview-page-down,shift-up:preview-top,shift-down:preview-bottom"

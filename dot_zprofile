@@ -1,0 +1,60 @@
+# Keep PATH entries unique
+typeset -U path PATH
+
+# Homebrew
+if [[ -x /opt/homebrew/bin/brew ]]; then
+  eval "$(/opt/homebrew/bin/brew shellenv)"
+fi
+
+# User & tool PATH additions (only added if directory exists)
+() {
+  local dir
+  local -a prepend_dirs=(
+    "$HOME/.local/bin"
+    "$HOME/acc-1.60-mac"
+    "$HOME/apache-maven-3.9.6/bin"
+    "$HOME/.ghcup/bin"
+    "$HOME/.cabal/bin"
+    "$HOME/.cargo/bin"
+  )
+  local -a append_dirs=(
+    "/usr/local/mysql/bin"
+    "$HOME/Library/Application Support/JetBrains/Toolbox/scripts"
+  )
+  for dir in "${(@Oa)prepend_dirs}"; do
+    [[ -d "$dir" ]] && path=("$dir" $path)
+  done
+  for dir in "${append_dirs[@]}"; do
+    [[ -d "$dir" ]] && path+=("$dir")
+  done
+}
+
+# Helper: byte-compile zsh config files & custom plugins for faster startup
+zsh_compile_check() {
+  setopt local_options extended_glob null_glob
+
+  local zcompare
+  zcompare() {
+    if [[ -f "$1" && ( ! -f "$1.zwc" || "$1" -nt "$1.zwc" ) ]]; then
+      zcompile -R "$1" 2>/dev/null
+    fi
+  }
+
+  local file
+  for file in \
+    "$HOME/.zshenv" \
+    "$HOME/.zprofile" \
+    "$HOME/.zshrc" \
+    "$HOME/.p10k.zsh" \
+    "${XDG_CACHE_HOME:-$HOME/.cache}/zsh/zcompdump-${ZSH_VERSION}"
+  do
+    zcompare "$file"
+  done
+
+  local zsh_custom="${ZSH_CUSTOM:-${ZSH:-$HOME/.oh-my-zsh}/custom}"
+  if [[ -d "$zsh_custom" ]]; then
+    for file in "$zsh_custom"/**/^(README.md|*.zwc)(N.); do
+      zcompare "$file"
+    done
+  fi
+}

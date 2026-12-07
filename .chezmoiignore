@@ -1,9 +1,3 @@
-/README.md
-/CONFIGS.md
-/images
-/TODO.md
-
-/bootstrap.sh
-
+README.md
+.DS_Store
 *.swp
-
