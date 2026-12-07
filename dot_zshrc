@@ -17,30 +17,10 @@ typeset -U path PATH fpath FPATH
 
 export LC_ALL="en_US.UTF-8"
 
-# Ensure Homebrew & user paths exist even in non-login shells (e.g. VS Code)
-if [[ -z "$HOMEBREW_PREFIX" && -x /opt/homebrew/bin/brew ]]; then
-  eval "$(/opt/homebrew/bin/brew shellenv)"
+# Ensure Homebrew & user paths exist in non-login interactive shells (e.g. VS Code)
+if [[ -z "$HOMEBREW_PREFIX" && -r "$HOME/.zprofile" ]]; then
+  source "$HOME/.zprofile"
 fi
-
-() {
-  local dir
-  for dir in \
-    "$HOME/.local/bin" \
-    "$HOME/acc-1.60-mac" \
-    "$HOME/apache-maven-3.9.6/bin" \
-    "$HOME/.ghcup/bin" \
-    "$HOME/.cabal/bin" \
-    "$HOME/.cargo/bin"
-  do
-    [[ -d "$dir" ]] && path=("$dir" $path)
-  done
-  for dir in \
-    "/usr/local/mysql/bin" \
-    "$HOME/Library/Application Support/JetBrains/Toolbox/scripts"
-  do
-    [[ -d "$dir" ]] && path+=("$dir")
-  done
-}
 
 # ==============================================================================
 # Cache Helpers (avoid spawning slow subprocesses on every shell startup)
@@ -142,26 +122,10 @@ source "$ZSH/oh-my-zsh.sh"
 }
 
 # ==============================================================================
-# Prompt, Colors & Terminal Tweaks
+# Prompt & Terminal Tweaks
 # ==============================================================================
-[[ -r "$HOME/.vim/bundle/gruvbox/gruvbox_256palette.sh" ]] && source "$HOME/.vim/bundle/gruvbox/gruvbox_256palette.sh"
 [[ -x /usr/local/bin/lesspipe.sh ]] && export LESSOPEN="|/usr/local/bin/lesspipe.sh %s"
 [[ -f "$HOME/.p10k.zsh" ]] && source "$HOME/.p10k.zsh"
-
-# Color Scheme variables (used by sketchybar / scripts)
-export BLACK=0xff181819
-export WHITE=0xffe2e2e3
-export RED=0xfffc5d7c
-export GREEN=0xff9ed072
-export BLUE=0xff76cce0
-export YELLOW=0xffe7c664
-export ORANGE=0xfff39660
-export MAGENTA=0xffb39df3
-export GREY=0xff7f8490
-export TRANSPARENT=0x00000000
-export BG0=0xff2c2e34
-export BG1=0xff363944
-export BG2=0xff414550
 
 # ==============================================================================
 # Shell Options & History
@@ -202,7 +166,13 @@ _zsh_cache_source fzf fzf fzf --zsh
 
 export FZF_DEFAULT_COMMAND='fd --type f --strip-cwd-prefix --hidden --follow'
 export FZF_CTRL_T_COMMAND="$FZF_DEFAULT_COMMAND"
-export FZF_DEFAULT_OPTS=' --ansi --no-height --no-reverse --color=fg:#f8f8f2,bg:#282a36,hl:#bd93f9 --color=fg+:#f8f8f2,bg+:#44475a,hl+:#bd93f9 --color=info:#ffb86c,prompt:#c6a0f6,pointer:#ff79c6 --color=marker:#ff79c6,spinner:#ffb86c,header:#6272a4'
+# Catppuccin Macchiato theme (matches Ghostty, Vim, bat, delta, fsh, yazi)
+export FZF_DEFAULT_OPTS=" --ansi --no-height --no-reverse \
+--color=bg+:#363a4f,bg:#24273a,spinner:#f4dbd6,hl:#ed8796 \
+--color=fg:#cad3f5,header:#ed8796,info:#c6a0f6,pointer:#f4dbd6 \
+--color=marker:#b7bdf8,fg+:#cad3f5,prompt:#c6a0f6,hl+:#ed8796 \
+--color=selected-bg:#494d64 \
+--color=border:#363a4f,label:#cad3f5"
 export FZF_TMUX_OPTS='-p63%,75%'
 export FZF_CTRL_T_OPTS="
   --wrap
