@@ -3,6 +3,14 @@ if [[ -n "$ZSH_DEBUGRC" ]]; then
   zmodload zsh/zprof
 fi
 
+# Ensure Homebrew & user paths exist in non-login interactive shells (e.g. VS Code)
+if [[ -z "$HOMEBREW_PREFIX" && -r "$HOME/.zprofile" ]]; then
+  source "$HOME/.zprofile"
+fi
+
+# Load direnv for the initial directory before Powerlevel10k instant prompt starts
+(( ${+commands[direnv]} )) && emulate zsh -c "$(direnv export zsh)"
+
 # Enable Powerlevel10k instant prompt. Should stay close to the top of ~/.zshrc.
 # Initialization code that may require console input (password prompts, [y/n]
 # confirmations, etc.) must go above this block; everything else may go below.
@@ -16,11 +24,6 @@ fi
 typeset -U path PATH fpath FPATH
 
 export LC_ALL="en_US.UTF-8"
-
-# Ensure Homebrew & user paths exist in non-login interactive shells (e.g. VS Code)
-if [[ -z "$HOMEBREW_PREFIX" && -r "$HOME/.zprofile" ]]; then
-  source "$HOME/.zprofile"
-fi
 
 # ==============================================================================
 # Cache Helpers (avoid spawning slow subprocesses on every shell startup)
