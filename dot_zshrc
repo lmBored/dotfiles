@@ -88,6 +88,27 @@ ZSH_COMPDUMP="${_ZSH_CACHE_DIR}/zcompdump-${ZSH_VERSION}"
 # Note: fzf-tab-source is cached below instead of parsed from disk on every startup
 plugins=(git fzf-tab zsh-autosuggestions fast-syntax-highlighting)
 
+# Auto-escape pasted paths that exist on disk and contain spaces
+# (Defined before oh-my-zsh so fast-syntax-highlighting wraps it cleanly)
+_auto_escape_pasted_path() {
+  local pasted
+  zle .bracketed-paste pasted
+
+  if [[ "$pasted" != *$'\n'* && "$pasted" == *' '* && "${LBUFFER[-1]}" != [\'\"] ]]; then
+    local expanded="${pasted/#\~/$HOME}"
+    if [[ -e "$expanded" ]]; then
+      if [[ "$pasted" == '~/'* ]]; then
+        pasted="~/${(q)pasted#\~/}"
+      else
+        pasted="${(q)pasted}"
+      fi
+    fi
+  fi
+
+  LBUFFER+="$pasted"
+}
+zle -N bracketed-paste _auto_escape_pasted_path
+
 source "$ZSH/oh-my-zsh.sh"
 
 # Cached fzf-tab-source zstyles (avoids reading ~60 source files every startup)
@@ -428,3 +449,6 @@ TRAPUSR1() {
 if [[ -n "$ZSH_DEBUGRC" ]]; then
   zprof
 fi
+
+# GraalVM for ROCTUS native sidecar
+export GRAALVM_HOME="$(/usr/libexec/java_home -v 25)"
